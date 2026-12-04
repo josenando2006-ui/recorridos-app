@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#1b4332" />
+  <link rel="manifest" href="manifest.json" />
+  <title>Bitácora de Recorridos</title>
+  <style>
+    :root {
+      --primary: #1b4332;
+      --primary-light: #2d6a4f;
+      --bg: #f4f6f5;
+      --card: #ffffff;
+      --text: #1c2421;
+      --muted: #5c6b64;
+      --border: #dce3df;
+      --danger: #c1121f;
+    }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding-bottom: 40px; }
+    header {
+      background: var(--primary); color: #fff; padding: 14px 16px;
+      display: flex; justify-content: space-between; align-items: center;
+      position: sticky; top: 0; z-index: 10;
+    }
+    header h1 { margin: 0; font-size: 1.05rem; font-weight: 600; letter-spacing: 0.2px; }
+    .icon-btn {
+      background: rgba(255,255,255,0.15); border: none; color: #fff;
+      padding: 8px 12px; border-radius: 8px; font-size: 0.9rem; cursor: pointer;
+    }
+    main { max-width: 540px; margin: 0 auto; padding: 14px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 12px; padding: 14px; margin-bottom: 14px;
+    }
+    label { display: block; font-size: 0.8rem; font-weight: 600; color: var(--muted); margin-bottom: 5px; text-transform: uppercase; }
+    input[type="text"], input[type="url"], input[type="password"], textarea {
+      width: 100%; padding: 11px 12px; border: 1px solid var(--border);
+      border-radius: 8px; font-size: 1rem; margin-bottom: 12px; background: #fff;
+    }
+    textarea { min-height: 80px; resize: vertical; }
+    .pills { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 14px; }
+    .pill {
+      padding: 10px; border: 1px solid var(--border); border-radius: 8px;
+      background: #fff; font-weight: 600; font-size: 0.9rem; color: var(--text); cursor: pointer;
+    }
+    .pill.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .row { display: flex; gap: 8px; margin-bottom: 10px; }
+    .btn {
+      flex: 1; padding: 12px; border: none; border-radius: 8px; font-size: 0.95rem;
+      font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    .btn-primary { background: var(--primary); color: #fff; width: 100%; padding: 14px; font-size: 1rem; }
+    .btn-secondary { background: #e8efeb; color: var(--primary); }
+    .btn-record { background: #fff0f1; color: var(--danger); border: 1px solid #f5c2c7; }
+    .btn-record.recording { background: var(--danger); color: #fff; animation: pulse 1.2s infinite; }
+    .btn-sync { background: #0f4c81; color: #fff; width: 100%; padding: 13px; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.7; } }
+    .photo-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+    .photo-thumb { position: relative; aspect-ratio: 1; border-radius: 8px; overflow: hidden; border: 1px solid var(--border); }
+    .photo-thumb img { width: 100%; height: 100%; object-fit: cover; }
+    .photo-thumb button {
+      position: absolute; top: 3px; right: 3px; background: rgba(0,0,0,0.7); color: #fff;
+      border: none; border-radius: 50%; width: 22px; height: 22px; font-size: 13px; cursor: pointer;
+    }
+    .audio-preview { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+    .audio-preview audio { flex: 1; height: 38px; }
+    .queue-item {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 0.9rem;
+    }
+    .queue-item:last-child { border-bottom: none; }
+    .badge {
+      display: inline-block; padding: 2px 7px; border-radius: 6px;
+      font-size: 0.75rem; font-weight: 600; background: #e8efeb; color: var(--primary);
+    }
+    .status-bar { font-size: 0.85rem; color: var(--muted); text-align: center; margin-top: 8px; min-height: 20px; }
+    .modal-bg {
+      display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5);
+      align-items: center; justify-content: center; padding: 16px; z-index: 50;
+    }
+    .modal-bg.open { display: flex; }
+    .modal { background: #fff; border-radius: 12px; padding: 18px; width: 100%; max-width: 420px; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>Bitácora de Recorridos</h1>
+  <button class="icon-btn" id="btnConfig">⚙️ Drive</button>
+</header>
+
+<main>
+  <!-- Formulario de captura -->
+  <div class="card">
+    <label for="proyecto">Proyecto</label>
+    <input type="text" id="proyecto" placeholder="Ej: Torre Norte" />
+
+    <label for="zona">Zona / Ubicación</label>
+    <input type="text" id="zona" placeholder="Ej: Piso 4 - Cuarto técnico" />
+
+    <label>Tipo de registro</label>
+    <div class="pills" id="catPills">
+      <button type="button" class="pill active" data-cat="Avance">Avance</button>
+      <button type="button" class="pill" data-cat="Novedad">Novedad</button>
+      <button type="button" class="pill" data-cat="Pendiente">Pendiente</button>
+      <button type="button" class="pill" data-cat="Control">Control</button>
+    </div>
+
+    <label>Fotos (máximo 4)</label>
+    <div class="row">
+      <button type="button" class="btn btn-secondary" id="btnCamera">📷 Cámara</button>
+      <button type="button" class="btn btn-secondary" id="btnGallery">🖼️ Galería</button>
+    </div>
+    <input type="file" id="inputCamera" accept="image/*" capture="environment" class="hidden" />
+    <input type="file" id="inputGallery" accept="image/*" multiple class="hidden" />
+    <div class="photo-grid" id="photoGrid"></div>
+
+    <label>Nota de voz</label>
+    <div class="row">
+      <button type="button" class="btn btn-record" id="btnRecord">🎙️ Grabar audio</button>
+    </div>
+    <div class="audio-preview hidden" id="audioPreviewBox">
+      <audio id="audioPlayer" controls></audio>
+      <button type="button" class="icon-btn" style="background:#c1121f;" id="btnDeleteAudio">✕</button>
+    </div>
+
+    <label for="nota">Nota escrita (opcional si grabaste audio)</label>
+    <textarea id="nota" placeholder="Apuntes rápidos del hallazgo o actividad..."></textarea>
+
+    <button type="button" class="btn btn-primary" id="btnSave">Guardar registro (Offline)</button>
+    <div class="status-bar" id="saveStatus"></div>
+  </div>
+
+  <!-- Cola offline y sincronización -->
+  <div class="card">
+    <label>Pendientes por subir a Drive (<span id="pendingCount">0</span>)</label>
+    <div id="queueList" style="margin-bottom: 12px;"></div>
+    <button type="button" class="btn btn-sync" id="btnSync" disabled>☁️ Sincronizar con Drive</button>
+    <div class="status-bar" id="syncStatus"></div>
+  </div>
+</main>
+
+<!-- Modal de configuración de Drive -->
+<div class="modal-bg" id="configModal">
+  <div class="modal">
+    <h3 style="margin-top:0;">Conexión a Google Drive</h3>
+    <label for="cfgUrl">URL de Google Apps Script (/exec)</label>
+    <input type="url" id="cfgUrl" placeholder="https://script.google.com/macros/s/.../exec" />
+    <label for="cfgToken">Clave secreta (SECRET_TOKEN)</label>
+    <input type="password" id="cfgToken" placeholder="Tu clave configurada en Code.gs" />
+    <div class="row">
+      <button type="button" class="btn btn-secondary" id="btnCloseConfig">Cancelar</button>
+      <button type="button" class="btn btn-primary" style="padding:10px;" id="btnSaveConfig">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  // Registrar Service Worker para modo offline
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  }
+
+  // --- Estado en memoria ---
+  let currentPhotos = [];
+  let currentCategory = "Avance";
+  let currentAudioDataUrl = null;
+  let currentAudioMime = null;
+  let mediaRecorder = null;
+  let audioChunks = [];
+  let recTimerInterval = null;
+  let recSeconds = 0;
+
+  // --- Elementos del DOM ---
+  const elProyecto = document.getElementById("proyecto");
+  const elZona = document.getElementById("zona");
+  const elNota = document.getElementById("nota");
+  const photoGrid = document.getElementById("photoGrid");
+  const btnRecord = document.getElementById("btnRecord");
+  const audioPreviewBox = document.getElementById("audioPreviewBox");
+  const audioPlayer = document.getElementById("audioPlayer");
+  const saveStatus = document.getElementById("saveStatus");
+  const syncStatus = document.getElementById("syncStatus");
+  const queueList = document.getElementById("queueList");
+  const pendingCount = document.getElementById("pendingCount");
+  const btnSync = document.getElementById("btnSync");
+
+  // Recordar último proyecto y zona
+  elProyecto.value = localStorage.getItem("last_proyecto") || "";
+  elZona.value = localStorage.getItem("last_zona") || "";
+  elProyecto.addEventListener("input", () => localStorage.setItem("last_proyecto", elProyecto.value));
+  elZona.addEventListener("input", () => localStorage.setItem("last_zona", elZona.value));
+
+  // --- Selector de categoría ---
+  document.querySelectorAll("#catPills .pill").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#catPills .pill").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      currentCategory = btn.dataset.cat;
+    });
+  });
+
+  // --- Captura y compresión de fotos (1280px max, JPEG 0.78) ---
+  document.getElementById("btnCamera").addEventListener("click", () => document.getElementById("inputCamera").click());
+  document.getElementById("btnGallery").addEventListener("click", () => document.getElementById("inputGallery").click());
+  document.getElementById("inputCamera").addEventListener("change", handlePhotoInput);
+  document.getElementById("inputGallery").addEventListener("change", handlePhotoInput);
+
+  async function handlePhotoInput(e) {
+    const files = Array.from(e.target.files);
+    for (const file of files) {
+      if (currentPhotos.length >= 4) break;
+      const compressed = await compressImage(file, 1280, 0.78);
+      currentPhotos.push(compressed);
+    }
+    e.target.value = "";
+    renderPhotos();
+  }
+
+  function compressImage(file, maxSide, quality) {
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          let { width, height } = img;
+          if (width > maxSide || height > maxSide) {
+            if (width > height) {
+              height = Math.round((height * maxSide) / width);
+              width = maxSide;
+            } else {
+              width = Math.round((width * maxSide) / height);
+              height = maxSide;
+            }
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = width;
+          canvas.height = height;
+          canvas.getContext("2d").drawImage(img, 0, 0, width, height);
+          resolve(canvas.toDataURL("image/jpeg", quality));
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function renderPhotos() {
+    photoGrid.innerHTML = "";
+    currentPhotos.forEach((src, idx) => {
+      const div = document.createElement("div");
+      div.className = "photo-thumb";
+      div.innerHTML = `<img src="${src}" /><button type="button" data-idx="${idx}">×</button>`;
+      div.querySelector("button").addEventListener("click", () => {
+        currentPhotos.splice(idx, 1);
+        renderPhotos();
+      });
+      photoGrid.appendChild(div);
+    });
+  }
+
+  // --- Grabación de nota de voz ---
+  btnRecord.addEventListener("click", async () => {
+    if (mediaRecorder && mediaRecorder.state === "recording") {
+      mediaRecorder.stop();
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mimeTypes = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"];
+      const supportedMime = mimeTypes.find((m) => MediaRecorder.isTypeSupported(m)) || "";
+
+      mediaRecorder = supportedMime ? new MediaRecorder(stream, { mimeType: supportedMime }) : new MediaRecorder(stream);
+      audioChunks = [];
+
+      mediaRecorder.ondataavailable = (ev) => { if (ev.data.size > 0) audioChunks.push(ev.data); };
+      mediaRecorder.onstop = () => {
+        clearInterval(recTimerInterval);
+        stream.getTracks().forEach((t) => t.stop());
+        const mime = mediaRecorder.mimeType || "audio/webm";
+        const blob = new Blob(audioChunks, { type: mime });
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          currentAudioDataUrl = reader.result;
+          currentAudioMime = mime;
+          audioPlayer.src = currentAudioDataUrl;
+          audioPreviewBox.classList.remove("hidden");
+        };
+        reader.readAsDataURL(blob);
+        btnRecord.classList.remove("recording");
+        btnRecord.textContent = "🎙️ Reemplazar audio";
+      };
+
+      mediaRecorder.start();
+      recSeconds = 0;
+      btnRecord.classList.add("recording");
+      btnRecord.textContent = "⏹️ Detener (00:00)";
+      recTimerInterval = setInterval(() => {
+        recSeconds++;
+        const mm = String(Math.floor(recSeconds / 60)).padStart(2, "0");
+        const ss = String(recSeconds % 60).padStart(2, "0");
+        btnRecord.textContent = `⏹️ Detener (${mm}:${ss})`;
+      }, 1000);
+    } catch (err) {
+      alert("No se pudo acceder al micrófono. Verifica los permisos del navegador.");
+    }
+  });
+
+  document.getElementById("btnDeleteAudio").addEventListener("click", () => {
+    currentAudioDataUrl = null;
+    currentAudioMime = null;
+    audioPlayer.src = "";
+    audioPreviewBox.classList.add("hidden");
+    btnRecord.textContent = "🎙️ Grabar audio";
+  });
+
+  // --- IndexedDB para almacenamiento Offline ---
+  function openDB() {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open("RecorridosDB", 1);
+      req.onupgradeneeded = (e) => {
+        const db = e.target.result;
+        if (!db.objectStoreNames.contains("registros")) {
+          db.createObjectStore("registros", { keyPath: "id" });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async function dbAdd(record) {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction("registros", "readwrite");
+      tx.objectStore("registros").put(record);
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+
+  async function dbGetAll() {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction("registros", "readonly");
+      const req = tx.objectStore("registros").getAll();
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async function dbDelete(id) {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction("registros", "readwrite");
+      tx.objectStore("registros").delete(id);
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+
+  // GPS rápido sin bloquear el guardado
+  function getGPS() {
+    return new Promise((resolve) => {
+      if (!navigator.geolocation) return resolve(null);
+      navigator.geolocation.getCurrentPosition(
+        (pos) => resolve({ lat: Number(pos.coords.latitude.toFixed(6)), lng: Number(pos.coords.longitude.toFixed(6)) }),
+        () => resolve(null),
+        { timeout: 2500, maximumAge: 60000 }
+      );
+    });
+  }
+
+  // --- Guardar registro offline ---
+  document.getElementById("btnSave").addEventListener("click", async () => {
+    const proyecto = elProyecto.value.trim();
+    const zona = elZona.value.trim();
+    const nota = elNota.value.trim();
+
+    if (!proyecto) { alert("Escribe el nombre del proyecto."); return; }
+    if (currentPhotos.length === 0 && !currentAudioDataUrl && !nota) {
+      alert("Agrega al menos una foto, un audio o una nota.");
+      return;
+    }
+
+    saveStatus.textContent = "Guardando en el celular...";
+    const now = new Date();
+    const fecha = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    const hora = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}:${String(now.getSeconds()).padStart(2, "0")}`;
+    const id = `reg_${fecha.replace(/-/g, "")}_${hora.replace(/:/g, "")}`;
+    const gps = await getGPS();
+
+    const record = {
+      id,
+      fecha,
+      hora,
+      proyecto,
+      zona: zona || "General",
+      categoria: currentCategory,
+      nota,
+      gps,
+      fotos: [...currentPhotos],
+      audioDataUrl: currentAudioDataUrl,
+      audioMime: currentAudioMime
+    };
+
+    await dbAdd(record);
+
+    // Limpiar solo los campos del registro actual (mantener proyecto y zona)
+    currentPhotos = [];
+    currentAudioDataUrl = null;
+    currentAudioMime = null;
+    elNota.value = "";
+    audioPlayer.src = "";
+    audioPreviewBox.classList.add("hidden");
+    btnRecord.textContent = "🎙️ Grabar audio";
+    renderPhotos();
+
+    saveStatus.textContent = `✅ Guardado offline (${hora})`;
+    setTimeout(() => { saveStatus.textContent = ""; }, 3000);
+    renderQueue();
+  });
+
+  // --- Mostrar cola de pendientes ---
+  async function renderQueue() {
+    const records = await dbGetAll();
+    pendingCount.textContent = records.length;
+    btnSync.disabled = records.length === 0;
+    queueList.innerHTML = "";
+
+    if (records.length === 0) {
+      queueList.innerHTML = `<div style="color:#5c6b64; font-size:0.85rem;">No hay registros pendientes.</div>`;
+      return;
+    }
+
+    records.forEach((r) => {
+      const div = document.createElement("div");
+      div.className = "queue-item";
+      div.innerHTML = `
+        <div>
+          <strong>${r.hora.slice(0,5)}</strong> · ${r.zona} <span class="badge">${r.categoria}</span><br/>
+          <small style="color:#5c6b64;">${r.proyecto} · ${r.fotos.length} foto(s) ${r.audioDataUrl ? "· 🎙️ Audio" : ""}</small>
+        </div>
+        <button type="button" class="icon-btn" style="background:#eee; color:#333;" data-id="${r.id}">🗑️</button>
+      `;
+      div.querySelector("button").addEventListener("click", async () => {
+        if (confirm("¿Eliminar este registro pendiente?")) {
+          await dbDelete(r.id);
+          renderQueue();
+        }
+      });
+      queueList.appendChild(div);
+    });
+  }
+
+  // --- Sincronización por lotes hacia Google Drive ---
+  btnSync.addEventListener("click", async () => {
+    const url = localStorage.getItem("gas_url");
+    const token = localStorage.getItem("gas_token");
+
+    if (!url || !token) {
+      alert("Primero configura la URL de Google Apps Script y tu clave secreta en el botón ⚙️ Drive.");
+      openConfig();
+      return;
+    }
+    if (!navigator.onLine) {
+      alert("Sin conexión a internet. Tus datos siguen seguros en el celular; intenta sincronizar al tener señal.");
+      return;
+    }
+
+    const records = await dbGetAll();
+    btnSync.disabled = true;
+    let okCount = 0;
+
+    for (let i = 0; i < records.length; i++) {
+      const r = records[i];
+      syncStatus.textContent = `Subiendo ${i + 1} de ${records.length}...`;
+      try {
+        const res = await fetch(url, {
+          method: "POST",
+          redirect: "follow",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({ ...r, token })
+        });
+        const result = await res.json();
+        if (result.status === "ok") {
+          await dbDelete(r.id);
+          okCount++;
+        } else {
+          syncStatus.textContent = `Error en registro ${i + 1}: ${result.message}`;
+          break;
+        }
+      } catch (err) {
+        syncStatus.textContent = `Fallo de red en registro ${i + 1}. Reintenta cuando mejore la señal.`;
+        break;
+      }
+    }
+
+    await renderQueue();
+    if (okCount === records.length) {
+      syncStatus.textContent = `✅ ${okCount} registro(s) subidos a Google Drive.`;
+    }
+  });
+
+  // --- Modal de configuración ---
+  const configModal = document.getElementById("configModal");
+  function openConfig() {
+    document.getElementById("cfgUrl").value = localStorage.getItem("gas_url") || "";
+    document.getElementById("cfgToken").value = localStorage.getItem("gas_token") || "";
+    configModal.classList.add("open");
+  }
+  document.getElementById("btnConfig").addEventListener("click", openConfig);
+  document.getElementById("btnCloseConfig").addEventListener("click", () => configModal.classList.remove("open"));
+  document.getElementById("btnSaveConfig").addEventListener("click", () => {
+    localStorage.setItem("gas_url", document.getElementById("cfgUrl").value.trim());
+    localStorage.setItem("gas_token", document.getElementById("cfgToken").value.trim());
+    configModal.classList.remove("open");
+    syncStatus.textContent = "✅ Configuración guardada en este dispositivo.";
+  });
+
+  renderQueue();
+</script>
+</body>
+</html>

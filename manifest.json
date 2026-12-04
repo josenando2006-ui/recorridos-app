@@ -1,0 +1,8 @@
+{
+  "name": "Bitácora de Recorridos",
+  "short_name": "Recorridos",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f4f6f5",
+  "theme_color": "#1b4332"
+}
