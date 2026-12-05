@@ -9,7 +9,6 @@
   <style>
     :root {
       --primary: #1b4332;
-      --primary-light: #2d6a4f;
       --bg: #f4f6f5;
       --card: #ffffff;
       --text: #1c2421;
@@ -24,7 +23,7 @@
       display: flex; justify-content: space-between; align-items: center;
       position: sticky; top: 0; z-index: 10;
     }
-    header h1 { margin: 0; font-size: 1.05rem; font-weight: 600; letter-spacing: 0.2px; }
+    header h1 { margin: 0; font-size: 1.05rem; font-weight: 600; }
     .icon-btn {
       background: rgba(255,255,255,0.15); border: none; color: #fff;
       padding: 8px 12px; border-radius: 8px; font-size: 0.9rem; cursor: pointer;
@@ -35,11 +34,11 @@
       border-radius: 12px; padding: 14px; margin-bottom: 14px;
     }
     label { display: block; font-size: 0.8rem; font-weight: 600; color: var(--muted); margin-bottom: 5px; text-transform: uppercase; }
-    input[type="text"], input[type="url"], input[type="password"], textarea {
+    input[type="text"], input[type="url"], input[type="password"], input[type="date"], textarea {
       width: 100%; padding: 11px 12px; border: 1px solid var(--border);
-      border-radius: 8px; font-size: 1rem; margin-bottom: 12px; background: #fff;
+      border-radius: 8px; font-size: 1rem; margin-bottom: 12px; background: #fff; color: var(--text);
     }
-    textarea { min-height: 80px; resize: vertical; }
+    textarea { min-height: 75px; resize: vertical; }
     .pills { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 14px; }
     .pill {
       padding: 10px; border: 1px solid var(--border); border-radius: 8px;
@@ -50,12 +49,14 @@
     .btn {
       flex: 1; padding: 12px; border: none; border-radius: 8px; font-size: 0.95rem;
       font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;
+      text-decoration: none;
     }
     .btn-primary { background: var(--primary); color: #fff; width: 100%; padding: 14px; font-size: 1rem; }
     .btn-secondary { background: #e8efeb; color: var(--primary); }
     .btn-record { background: #fff0f1; color: var(--danger); border: 1px solid #f5c2c7; }
     .btn-record.recording { background: var(--danger); color: #fff; animation: pulse 1.2s infinite; }
     .btn-sync { background: #0f4c81; color: #fff; width: 100%; padding: 13px; }
+    .btn-pdf { background: #143326; color: #fff; width: 100%; padding: 14px; font-size: 1rem; }
     .btn:disabled { opacity: 0.5; cursor: not-allowed; }
     @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.7; } }
     .photo-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
@@ -77,6 +78,10 @@
       font-size: 0.75rem; font-weight: 600; background: #e8efeb; color: var(--primary);
     }
     .status-bar { font-size: 0.85rem; color: var(--muted); text-align: center; margin-top: 8px; min-height: 20px; }
+    .pdf-result {
+      margin-top: 12px; padding: 12px; background: #eef6f1;
+      border: 1px solid #b7d7c5; border-radius: 10px;
+    }
     .modal-bg {
       display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5);
       align-items: center; justify-content: center; padding: 16px; z-index: 50;
@@ -135,12 +140,28 @@
     <div class="status-bar" id="saveStatus"></div>
   </div>
 
-  <!-- Cola offline y sincronización -->
+  <!-- Cola offline -->
   <div class="card">
     <label>Pendientes por subir a Drive (<span id="pendingCount">0</span>)</label>
     <div id="queueList" style="margin-bottom: 12px;"></div>
     <button type="button" class="btn btn-sync" id="btnSync" disabled>☁️ Sincronizar con Drive</button>
     <div class="status-bar" id="syncStatus"></div>
+  </div>
+
+  <!-- Generación de PDF directo desde el celular -->
+  <div class="card">
+    <label for="fechaInforme">Informe Diario en PDF (Proyecto actual)</label>
+    <input type="date" id="fechaInforme" />
+    <button type="button" class="btn btn-pdf" id="btnGenerarPdf">📄 Generar PDF ahora</button>
+    <div class="status-bar" id="pdfStatus"></div>
+
+    <div class="pdf-result hidden" id="pdfResultBox">
+      <div id="pdfResultName" style="font-weight:600; font-size:0.9rem; margin-bottom:10px; color:#1b4332;"></div>
+      <div class="row" style="margin-bottom:0;">
+        <button type="button" class="btn btn-primary" style="padding:11px; font-size:0.9rem;" id="btnSharePdf">📤 Compartir / Guardar</button>
+        <a class="btn btn-secondary" style="padding:11px; font-size:0.9rem;" id="btnOpenDrivePdf" target="_blank" rel="noopener">📂 Ver en Drive</a>
+      </div>
+    </div>
   </div>
 </main>
 
@@ -151,7 +172,7 @@
     <label for="cfgUrl">URL de Google Apps Script (/exec)</label>
     <input type="url" id="cfgUrl" placeholder="https://script.google.com/macros/s/.../exec" />
     <label for="cfgToken">Clave secreta (SECRET_TOKEN)</label>
-    <input type="password" id="cfgToken" placeholder="Tu clave configurada en Code.gs" />
+    <input type="password" id="cfgToken" placeholder="Tu clave configurada en Código.gs" />
     <div class="row">
       <button type="button" class="btn btn-secondary" id="btnCloseConfig">Cancelar</button>
       <button type="button" class="btn btn-primary" style="padding:10px;" id="btnSaveConfig">Guardar</button>
@@ -160,12 +181,10 @@
 </div>
 
 <script>
-  // Registrar Service Worker para modo offline
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("./sw.js").catch(() => {});
   }
 
-  // --- Estado en memoria ---
   let currentPhotos = [];
   let currentCategory = "Avance";
   let currentAudioDataUrl = null;
@@ -174,28 +193,40 @@
   let audioChunks = [];
   let recTimerInterval = null;
   let recSeconds = 0;
+  let lastGeneratedPdfFile = null;
+  let lastGeneratedPdfUrl = null;
 
-  // --- Elementos del DOM ---
   const elProyecto = document.getElementById("proyecto");
   const elZona = document.getElementById("zona");
   const elNota = document.getElementById("nota");
+  const elFechaInforme = document.getElementById("fechaInforme");
   const photoGrid = document.getElementById("photoGrid");
   const btnRecord = document.getElementById("btnRecord");
   const audioPreviewBox = document.getElementById("audioPreviewBox");
   const audioPlayer = document.getElementById("audioPlayer");
   const saveStatus = document.getElementById("saveStatus");
   const syncStatus = document.getElementById("syncStatus");
+  const pdfStatus = document.getElementById("pdfStatus");
+  const pdfResultBox = document.getElementById("pdfResultBox");
+  const pdfResultName = document.getElementById("pdfResultName");
+  const btnOpenDrivePdf = document.getElementById("btnOpenDrivePdf");
+  const btnSharePdf = document.getElementById("btnSharePdf");
+  const btnGenerarPdf = document.getElementById("btnGenerarPdf");
   const queueList = document.getElementById("queueList");
   const pendingCount = document.getElementById("pendingCount");
   const btnSync = document.getElementById("btnSync");
 
-  // Recordar último proyecto y zona
+  function hoyLocalISO() {
+    const n = new Date();
+    return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`;
+  }
+  elFechaInforme.value = hoyLocalISO();
+
   elProyecto.value = localStorage.getItem("last_proyecto") || "";
   elZona.value = localStorage.getItem("last_zona") || "";
   elProyecto.addEventListener("input", () => localStorage.setItem("last_proyecto", elProyecto.value));
   elZona.addEventListener("input", () => localStorage.setItem("last_zona", elZona.value));
 
-  // --- Selector de categoría ---
   document.querySelectorAll("#catPills .pill").forEach((btn) => {
     btn.addEventListener("click", () => {
       document.querySelectorAll("#catPills .pill").forEach((b) => b.classList.remove("active"));
@@ -204,7 +235,6 @@
     });
   });
 
-  // --- Captura y compresión de fotos (1280px max, JPEG 0.78) ---
   document.getElementById("btnCamera").addEventListener("click", () => document.getElementById("inputCamera").click());
   document.getElementById("btnGallery").addEventListener("click", () => document.getElementById("inputGallery").click());
   document.getElementById("inputCamera").addEventListener("change", handlePhotoInput);
@@ -263,7 +293,6 @@
     });
   }
 
-  // --- Grabación de nota de voz ---
   btnRecord.addEventListener("click", async () => {
     if (mediaRecorder && mediaRecorder.state === "recording") {
       mediaRecorder.stop();
@@ -271,7 +300,7 @@
     }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const mimeTypes = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"];
+      const mimeTypes = ["audio/mp4", "audio/webm;codecs=opus", "audio/webm"];
       const supportedMime = mimeTypes.find((m) => MediaRecorder.isTypeSupported(m)) || "";
 
       mediaRecorder = supportedMime ? new MediaRecorder(stream, { mimeType: supportedMime }) : new MediaRecorder(stream);
@@ -281,7 +310,7 @@
       mediaRecorder.onstop = () => {
         clearInterval(recTimerInterval);
         stream.getTracks().forEach((t) => t.stop());
-        const mime = mediaRecorder.mimeType || "audio/webm";
+        const mime = mediaRecorder.mimeType || "audio/mp4";
         const blob = new Blob(audioChunks, { type: mime });
         const reader = new FileReader();
         reader.onloadend = () => {
@@ -306,7 +335,7 @@
         btnRecord.textContent = `⏹️ Detener (${mm}:${ss})`;
       }, 1000);
     } catch (err) {
-      alert("No se pudo acceder al micrófono. Verifica los permisos del navegador.");
+      alert("No se pudo acceder al micrófono. Verifica los permisos.");
     }
   });
 
@@ -318,7 +347,6 @@
     btnRecord.textContent = "🎙️ Grabar audio";
   });
 
-  // --- IndexedDB para almacenamiento Offline ---
   function openDB() {
     return new Promise((resolve, reject) => {
       const req = indexedDB.open("RecorridosDB", 1);
@@ -363,7 +391,6 @@
     });
   }
 
-  // GPS rápido sin bloquear el guardado
   function getGPS() {
     return new Promise((resolve) => {
       if (!navigator.geolocation) return resolve(null);
@@ -375,13 +402,16 @@
     });
   }
 
-  // --- Guardar registro offline ---
   document.getElementById("btnSave").addEventListener("click", async () => {
     const proyecto = elProyecto.value.trim();
     const zona = elZona.value.trim();
     const nota = elNota.value.trim();
 
     if (!proyecto) { alert("Escribe el nombre del proyecto."); return; }
+    if (mediaRecorder && mediaRecorder.state === "recording") {
+      alert("Primero presiona 'Detener' en la grabación de audio.");
+      return;
+    }
     if (currentPhotos.length === 0 && !currentAudioDataUrl && !nota) {
       alert("Agrega al menos una foto, un audio o una nota.");
       return;
@@ -389,28 +419,21 @@
 
     saveStatus.textContent = "Guardando en el celular...";
     const now = new Date();
-    const fecha = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    const fecha = hoyLocalISO();
     const hora = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}:${String(now.getSeconds()).padStart(2, "0")}`;
     const id = `reg_${fecha.replace(/-/g, "")}_${hora.replace(/:/g, "")}`;
     const gps = await getGPS();
 
-    const record = {
-      id,
-      fecha,
-      hora,
-      proyecto,
+    await dbAdd({
+      id, fecha, hora, proyecto,
       zona: zona || "General",
       categoria: currentCategory,
-      nota,
-      gps,
+      nota, gps,
       fotos: [...currentPhotos],
       audioDataUrl: currentAudioDataUrl,
       audioMime: currentAudioMime
-    };
+    });
 
-    await dbAdd(record);
-
-    // Limpiar solo los campos del registro actual (mantener proyecto y zona)
     currentPhotos = [];
     currentAudioDataUrl = null;
     currentAudioMime = null;
@@ -425,7 +448,6 @@
     renderQueue();
   });
 
-  // --- Mostrar cola de pendientes ---
   async function renderQueue() {
     const records = await dbGetAll();
     pendingCount.textContent = records.length;
@@ -457,22 +479,22 @@
     });
   }
 
-  // --- Sincronización por lotes hacia Google Drive ---
-  btnSync.addEventListener("click", async () => {
+  async function sincronizarPendientes() {
     const url = localStorage.getItem("gas_url");
     const token = localStorage.getItem("gas_token");
-
     if (!url || !token) {
-      alert("Primero configura la URL de Google Apps Script y tu clave secreta en el botón ⚙️ Drive.");
+      alert("Configura primero tu URL de Drive y clave secreta en ⚙️ Drive.");
       openConfig();
-      return;
+      return false;
     }
     if (!navigator.onLine) {
-      alert("Sin conexión a internet. Tus datos siguen seguros en el celular; intenta sincronizar al tener señal.");
-      return;
+      alert("Sin conexión a internet. Conéctate a datos o Wi-Fi e intenta de nuevo.");
+      return false;
     }
 
     const records = await dbGetAll();
+    if (records.length === 0) return true;
+
     btnSync.disabled = true;
     let okCount = 0;
 
@@ -492,18 +514,109 @@
           okCount++;
         } else {
           syncStatus.textContent = `Error en registro ${i + 1}: ${result.message}`;
-          break;
+          await renderQueue();
+          return false;
         }
       } catch (err) {
-        syncStatus.textContent = `Fallo de red en registro ${i + 1}. Reintenta cuando mejore la señal.`;
-        break;
+        syncStatus.textContent = `Fallo de red en registro ${i + 1}. Reintenta con mejor señal.`;
+        await renderQueue();
+        return false;
       }
     }
 
     await renderQueue();
-    if (okCount === records.length) {
-      syncStatus.textContent = `✅ ${okCount} registro(s) subidos a Google Drive.`;
+    syncStatus.textContent = `✅ ${okCount} registro(s) subidos a Google Drive.`;
+    return true;
+  }
+
+  btnSync.addEventListener("click", sincronizarPendientes);
+
+  // --- Generar PDF directo desde el celular ---
+  function base64ToBlob(base64, mimeType) {
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return new Blob([bytes], { type: mimeType });
+  }
+
+  btnGenerarPdf.addEventListener("click", async () => {
+    const proyecto = elProyecto.value.trim();
+    const fecha = elFechaInforme.value;
+    const url = localStorage.getItem("gas_url");
+    const token = localStorage.getItem("gas_token");
+
+    if (!proyecto) { alert("Escribe el nombre del proyecto arriba."); return; }
+    if (!fecha) { alert("Selecciona la fecha del informe."); return; }
+    if (!url || !token) { openConfig(); return; }
+    if (!navigator.onLine) { alert("Necesitas internet para generar el PDF."); return; }
+
+    btnGenerarPdf.disabled = true;
+    pdfResultBox.classList.add("hidden");
+
+    // 1. Subir primero cualquier registro offline pendiente
+    const pendientes = await dbGetAll();
+    if (pendientes.length > 0) {
+      pdfStatus.textContent = "Sincronizando registros pendientes primero...";
+      const ok = await sincronizarPendientes();
+      if (!ok) {
+        pdfStatus.textContent = "No se pudieron subir todos los pendientes.";
+        btnGenerarPdf.disabled = false;
+        return;
+      }
     }
+
+    // 2. Pedir a Apps Script que transcriba con Gemini y arme el PDF
+    pdfStatus.textContent = "Transcribiendo audios con Gemini y armando PDF (puede tardar 20–60 seg)...";
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        redirect: "follow",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ action: "generar_pdf", proyecto, fecha, token })
+      });
+      const result = await res.json();
+
+      if (result.status !== "ok") {
+        pdfStatus.textContent = `Error: ${result.message}`;
+        btnGenerarPdf.disabled = false;
+        return;
+      }
+
+      lastGeneratedPdfUrl = result.pdfUrl;
+      btnOpenDrivePdf.href = result.pdfUrl;
+      pdfResultName.textContent = `✅ ${result.pdfName} (${result.totalRegistros} registro(s))`;
+
+      if (result.pdfBase64) {
+        const blob = base64ToBlob(result.pdfBase64, "application/pdf");
+        lastGeneratedPdfFile = new File([blob], result.pdfName, { type: "application/pdf" });
+        btnSharePdf.classList.remove("hidden");
+      } else {
+        lastGeneratedPdfFile = null;
+        btnSharePdf.classList.add("hidden");
+      }
+
+      pdfStatus.textContent = "PDF guardado en tu Google Drive.";
+      pdfResultBox.classList.remove("hidden");
+    } catch (err) {
+      pdfStatus.textContent = "Se agotó el tiempo o falló la red. Revisa en Drive si el PDF ya se creó o reintenta.";
+    } finally {
+      btnGenerarPdf.disabled = false;
+    }
+  });
+
+  btnSharePdf.addEventListener("click", async () => {
+    if (!lastGeneratedPdfFile) return;
+    if (navigator.canShare && navigator.canShare({ files: [lastGeneratedPdfFile] })) {
+      try {
+        await navigator.share({
+          files: [lastGeneratedPdfFile],
+          title: lastGeneratedPdfFile.name
+        });
+        return;
+      } catch (e) {}
+    }
+    const blobUrl = URL.createObjectURL(lastGeneratedPdfFile);
+    window.open(blobUrl, "_blank");
   });
 
   // --- Modal de configuración ---
