@@ -32,13 +32,44 @@
     .card {
       background: var(--card); border: 1px solid var(--border);
       border-radius: 12px; padding: 14px; margin-bottom: 14px;
+      overflow: hidden;
     }
     label { display: block; font-size: 0.8rem; font-weight: 600; color: var(--muted); margin-bottom: 5px; text-transform: uppercase; }
-    input[type="text"], input[type="url"], input[type="password"], input[type="date"], textarea {
-      width: 100%; padding: 11px 12px; border: 1px solid var(--border);
+    input[type="text"], input[type="url"], input[type="password"], select, textarea {
+      width: 100%; max-width: 100%; padding: 11px 12px; border: 1px solid var(--border);
       border-radius: 8px; font-size: 1rem; margin-bottom: 12px; background: #fff; color: var(--text);
     }
+    /* Corrección específica para evitar desborde del selector de fecha en Safari iOS */
+    input[type="date"] {
+      display: block;
+      width: 100%;
+      max-width: 100%;
+      min-width: 0;
+      min-height: 44px;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 1rem;
+      margin-bottom: 12px;
+      background: #fff;
+      color: var(--text);
+      -webkit-appearance: none;
+      appearance: none;
+    }
     textarea { min-height: 75px; resize: vertical; }
+    .project-row { display: flex; gap: 6px; margin-bottom: 12px; align-items: stretch; }
+    .project-row select { flex: 1; margin-bottom: 0; min-width: 0; }
+    .btn-mini {
+      padding: 0 12px; border: 1px solid var(--border); border-radius: 8px;
+      background: #e8efeb; color: var(--primary); font-weight: 700; font-size: 0.9rem;
+      cursor: pointer; white-space: nowrap;
+    }
+    .btn-mini.danger { background: #fff0f1; color: var(--danger); border-color: #f5c2c7; }
+    .new-project-box {
+      background: #f4f7f5; border: 1px solid var(--border); border-radius: 8px;
+      padding: 10px; margin-bottom: 12px;
+    }
+    .new-project-box input { margin-bottom: 8px; }
     .pills { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 14px; }
     .pill {
       padding: 10px; border: 1px solid var(--border); border-radius: 8px;
@@ -59,13 +90,18 @@
     .btn-pdf { background: #143326; color: #fff; width: 100%; padding: 14px; font-size: 1rem; }
     .btn:disabled { opacity: 0.5; cursor: not-allowed; }
     @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.7; } }
-    .photo-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+    .photo-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px; }
     .photo-thumb { position: relative; aspect-ratio: 1; border-radius: 8px; overflow: hidden; border: 1px solid var(--border); }
     .photo-thumb img { width: 100%; height: 100%; object-fit: cover; }
     .photo-thumb button {
       position: absolute; top: 3px; right: 3px; background: rgba(0,0,0,0.7); color: #fff;
       border: none; border-radius: 50%; width: 22px; height: 22px; font-size: 13px; cursor: pointer;
     }
+    .stamp-toggle {
+      display: flex; align-items: center; gap: 8px; font-size: 0.85rem; color: var(--muted);
+      margin-bottom: 14px; text-transform: none; font-weight: 500; cursor: pointer;
+    }
+    .stamp-toggle input { width: 18px; height: 18px; margin: 0; accent-color: var(--primary); }
     .audio-preview { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
     .audio-preview audio { flex: 1; height: 38px; }
     .queue-item {
@@ -83,11 +119,12 @@
       border: 1px solid #b7d7c5; border-radius: 10px;
     }
     .modal-bg {
-      display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5);
+      display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.55);
       align-items: center; justify-content: center; padding: 16px; z-index: 50;
     }
     .modal-bg.open { display: flex; }
-    .modal { background: #fff; border-radius: 12px; padding: 18px; width: 100%; max-width: 420px; }
+    .modal { background: #fff; border-radius: 14px; padding: 18px; width: 100%; max-width: 420px; }
+    .stack { display: flex; flex-direction: column; gap: 10px; }
     .hidden { display: none; }
   </style>
 </head>
@@ -101,8 +138,20 @@
 <main>
   <!-- Formulario de captura -->
   <div class="card">
-    <label for="proyecto">Proyecto</label>
-    <input type="text" id="proyecto" placeholder="Ej: Torre Norte" />
+    <label for="proyectoSelect">Proyecto</label>
+    <div class="project-row">
+      <select id="proyectoSelect"></select>
+      <button type="button" class="btn-mini" id="btnShowNewProject">+ Nuevo</button>
+      <button type="button" class="btn-mini danger" id="btnDeleteProject" title="Quitar proyecto de la lista">🗑️</button>
+    </div>
+
+    <div class="new-project-box hidden" id="newProjectBox">
+      <input type="text" id="newProjectInput" placeholder="Nombre del proyecto (Ej: Fontana de la Sierra)" />
+      <div class="row" style="margin-bottom:0;">
+        <button type="button" class="btn btn-secondary" style="padding:9px;" id="btnCancelProject">Cancelar</button>
+        <button type="button" class="btn btn-primary" style="padding:9px; font-size:0.9rem;" id="btnAddProject">Guardar proyecto</button>
+      </div>
+    </div>
 
     <label for="zona">Zona / Ubicación</label>
     <input type="text" id="zona" placeholder="Ej: Piso 4 - Cuarto técnico" />
@@ -123,6 +172,11 @@
     <input type="file" id="inputCamera" accept="image/*" capture="environment" class="hidden" />
     <input type="file" id="inputGallery" accept="image/*" multiple class="hidden" />
     <div class="photo-grid" id="photoGrid"></div>
+
+    <label class="stamp-toggle">
+      <input type="checkbox" id="chkStamp" checked />
+      <span>Estampar proyecto, zona, fecha y hora en cada foto</span>
+    </label>
 
     <label>Nota de voz</label>
     <div class="row">
@@ -150,20 +204,33 @@
 
   <!-- Generación de PDF directo desde el celular -->
   <div class="card">
-    <label for="fechaInforme">Informe Diario en PDF (Proyecto actual)</label>
+    <label for="fechaInforme">Informe Diario en PDF (Proyecto seleccionado)</label>
     <input type="date" id="fechaInforme" />
     <button type="button" class="btn btn-pdf" id="btnGenerarPdf">📄 Generar PDF ahora</button>
     <div class="status-bar" id="pdfStatus"></div>
 
     <div class="pdf-result hidden" id="pdfResultBox">
       <div id="pdfResultName" style="font-weight:600; font-size:0.9rem; margin-bottom:10px; color:#1b4332;"></div>
-      <div class="row" style="margin-bottom:0;">
-        <button type="button" class="btn btn-primary" style="padding:11px; font-size:0.9rem;" id="btnSharePdf">📤 Compartir / Guardar</button>
-        <a class="btn btn-secondary" style="padding:11px; font-size:0.9rem;" id="btnOpenDrivePdf" target="_blank" rel="noopener">📂 Ver en Drive</a>
+      <div class="stack">
+        <button type="button" class="btn btn-primary" style="padding:12px; font-size:0.95rem;" id="btnSharePdfInline">📤 Elegir dónde compartir</button>
+        <a class="btn btn-secondary" style="padding:11px; font-size:0.9rem;" id="btnOpenDriveInline" target="_blank" rel="noopener">📂 Abrir en Google Drive</a>
       </div>
     </div>
   </div>
 </main>
+
+<!-- Ventana emergente para elegir dónde compartir el PDF recién creado -->
+<div class="modal-bg" id="shareModal">
+  <div class="modal">
+    <h3 style="margin:0 0 6px 0; color:#1b4332;">✅ Informe PDF listo</h3>
+    <p id="modalPdfInfo" style="margin:0 0 14px 0; font-size:0.9rem; color:#5c6b64;"></p>
+    <div class="stack">
+      <button type="button" class="btn btn-primary" id="btnSharePdfModal">📤 Elegir dónde compartir</button>
+      <a class="btn btn-secondary" id="btnOpenDriveModal" target="_blank" rel="noopener">📂 Abrir en Google Drive</a>
+      <button type="button" class="btn" style="background:#eee; color:#333;" id="btnCloseShareModal">Cerrar</button>
+    </div>
+  </div>
+</div>
 
 <!-- Modal de configuración de Drive -->
 <div class="modal-bg" id="configModal">
@@ -196,10 +263,13 @@
   let lastGeneratedPdfFile = null;
   let lastGeneratedPdfUrl = null;
 
-  const elProyecto = document.getElementById("proyecto");
+  const proyectoSelect = document.getElementById("proyectoSelect");
+  const newProjectBox = document.getElementById("newProjectBox");
+  const newProjectInput = document.getElementById("newProjectInput");
   const elZona = document.getElementById("zona");
   const elNota = document.getElementById("nota");
   const elFechaInforme = document.getElementById("fechaInforme");
+  const chkStamp = document.getElementById("chkStamp");
   const photoGrid = document.getElementById("photoGrid");
   const btnRecord = document.getElementById("btnRecord");
   const audioPreviewBox = document.getElementById("audioPreviewBox");
@@ -209,8 +279,12 @@
   const pdfStatus = document.getElementById("pdfStatus");
   const pdfResultBox = document.getElementById("pdfResultBox");
   const pdfResultName = document.getElementById("pdfResultName");
-  const btnOpenDrivePdf = document.getElementById("btnOpenDrivePdf");
-  const btnSharePdf = document.getElementById("btnSharePdf");
+  const btnOpenDriveInline = document.getElementById("btnOpenDriveInline");
+  const btnSharePdfInline = document.getElementById("btnSharePdfInline");
+  const shareModal = document.getElementById("shareModal");
+  const modalPdfInfo = document.getElementById("modalPdfInfo");
+  const btnSharePdfModal = document.getElementById("btnSharePdfModal");
+  const btnOpenDriveModal = document.getElementById("btnOpenDriveModal");
   const btnGenerarPdf = document.getElementById("btnGenerarPdf");
   const queueList = document.getElementById("queueList");
   const pendingCount = document.getElementById("pendingCount");
@@ -222,10 +296,98 @@
   }
   elFechaInforme.value = hoyLocalISO();
 
-  elProyecto.value = localStorage.getItem("last_proyecto") || "";
+  // --- Selector persistente de proyectos ---
+  let savedProjects = [];
+  try {
+    savedProjects = JSON.parse(localStorage.getItem("saved_projects") || "[]");
+  } catch (e) {
+    savedProjects = [];
+  }
+  const prevProyecto = (localStorage.getItem("last_proyecto") || "").trim();
+  if (prevProyecto && !savedProjects.some((p) => p.toLowerCase() === prevProyecto.toLowerCase())) {
+    savedProjects.unshift(prevProyecto);
+    localStorage.setItem("saved_projects", JSON.stringify(savedProjects));
+  }
+
+  function renderProjectSelect(selectedValue) {
+    proyectoSelect.innerHTML = "";
+    if (savedProjects.length === 0) {
+      const opt = document.createElement("option");
+      opt.value = "";
+      opt.textContent = "— Crea tu primer proyecto —";
+      proyectoSelect.appendChild(opt);
+      newProjectBox.classList.remove("hidden");
+      return;
+    }
+
+    savedProjects.forEach((p) => {
+      const opt = document.createElement("option");
+      opt.value = p;
+      opt.textContent = p;
+      proyectoSelect.appendChild(opt);
+    });
+
+    const target = selectedValue || localStorage.getItem("last_proyecto") || savedProjects[0];
+    const match = savedProjects.find((p) => p.toLowerCase() === (target || "").toLowerCase());
+    proyectoSelect.value = match || savedProjects[0];
+    localStorage.setItem("last_proyecto", proyectoSelect.value);
+  }
+
+  function getSelectedProject() {
+    return (proyectoSelect.value || "").trim();
+  }
+
+  proyectoSelect.addEventListener("change", () => {
+    localStorage.setItem("last_proyecto", proyectoSelect.value);
+  });
+
+  document.getElementById("btnShowNewProject").addEventListener("click", () => {
+    newProjectBox.classList.toggle("hidden");
+    if (!newProjectBox.classList.contains("hidden")) {
+      newProjectInput.value = "";
+      newProjectInput.focus();
+    }
+  });
+
+  document.getElementById("btnCancelProject").addEventListener("click", () => {
+    newProjectBox.classList.add("hidden");
+  });
+
+  document.getElementById("btnAddProject").addEventListener("click", () => {
+    const nombre = newProjectInput.value.trim();
+    if (!nombre) {
+      alert("Escribe el nombre del proyecto.");
+      return;
+    }
+    const existing = savedProjects.find((p) => p.toLowerCase() === nombre.toLowerCase());
+    if (!existing) {
+      savedProjects.unshift(nombre);
+      localStorage.setItem("saved_projects", JSON.stringify(savedProjects));
+    }
+    newProjectBox.classList.add("hidden");
+    newProjectInput.value = "";
+    renderProjectSelect(existing || nombre);
+  });
+
+  document.getElementById("btnDeleteProject").addEventListener("click", () => {
+    const current = getSelectedProject();
+    if (!current) return;
+    if (confirm(`¿Quitar "${current}" de tu lista del celular? (No borra tus archivos de Drive)`)) {
+      savedProjects = savedProjects.filter((p) => p !== current);
+      localStorage.setItem("saved_projects", JSON.stringify(savedProjects));
+      renderProjectSelect(savedProjects[0] || "");
+    }
+  });
+
+  renderProjectSelect();
+
+  // Preferencias de zona y sello
   elZona.value = localStorage.getItem("last_zona") || "";
-  elProyecto.addEventListener("input", () => localStorage.setItem("last_proyecto", elProyecto.value));
   elZona.addEventListener("input", () => localStorage.setItem("last_zona", elZona.value));
+
+  const savedStampPref = localStorage.getItem("stamp_photos");
+  if (savedStampPref !== null) chkStamp.checked = savedStampPref === "1";
+  chkStamp.addEventListener("change", () => localStorage.setItem("stamp_photos", chkStamp.checked ? "1" : "0"));
 
   document.querySelectorAll("#catPills .pill").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -276,6 +438,52 @@
         img.src = ev.target.result;
       };
       reader.readAsDataURL(file);
+    });
+  }
+
+  // Estampa discreta en la base de la foto con Proyecto, Zona, Fecha, Hora y GPS
+  function estamparFoto(dataUrl, meta) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        const w = img.width;
+        const h = img.height;
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, w, h);
+
+        const fontSize = Math.max(15, Math.min(26, Math.round(w * 0.023)));
+        const padX = Math.round(fontSize * 0.85);
+        const padY = Math.round(fontSize * 0.55);
+        const lineGap = Math.round(fontSize * 1.32);
+        const barH = padY * 2 + lineGap * 2;
+
+        ctx.fillStyle = "rgba(17, 30, 24, 0.74)";
+        ctx.fillRect(0, h - barH, w, barH);
+
+        // Línea de acento verde en el borde superior de la franja
+        ctx.fillStyle = "#40916c";
+        ctx.fillRect(0, h - barH, w, Math.max(3, Math.round(h * 0.003)));
+
+        const gpsTxt = meta.gps && meta.gps.lat != null ? ` · GPS ${meta.gps.lat}, ${meta.gps.lng}` : "";
+        const linea1 = `${meta.proyecto} · ${meta.zona}`;
+        const linea2 = `${meta.fecha} ${meta.hora.slice(0, 5)} · ${meta.categoria}${gpsTxt}`;
+
+        ctx.textBaseline = "top";
+        ctx.fillStyle = "#ffffff";
+        ctx.font = `700 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
+        ctx.fillText(linea1, padX, h - barH + padY, w - padX * 2);
+
+        ctx.fillStyle = "#d8e6df";
+        ctx.font = `500 ${Math.round(fontSize * 0.88)}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
+        ctx.fillText(linea2, padX, h - barH + padY + lineGap, w - padX * 2);
+
+        resolve(canvas.toDataURL("image/jpeg", 0.80));
+      };
+      img.onerror = () => resolve(dataUrl);
+      img.src = dataUrl;
     });
   }
 
@@ -402,34 +610,53 @@
     });
   }
 
-  document.getElementById("btnSave").addEventListener("click", async () => {
-    const proyecto = elProyecto.value.trim();
-    const zona = elZona.value.trim();
+  function tieneBorradorEnPantalla() {
+    return currentPhotos.length > 0 || Boolean(currentAudioDataUrl) || elNota.value.trim().length > 0;
+  }
+
+  async function guardarRegistroActual() {
+    const proyecto = getSelectedProject();
+    const zona = elZona.value.trim() || "General";
     const nota = elNota.value.trim();
 
-    if (!proyecto) { alert("Escribe el nombre del proyecto."); return; }
+    if (!proyecto) {
+      alert("Primero crea o selecciona un proyecto arriba.");
+      newProjectBox.classList.remove("hidden");
+      return false;
+    }
     if (mediaRecorder && mediaRecorder.state === "recording") {
       alert("Primero presiona 'Detener' en la grabación de audio.");
-      return;
+      return false;
     }
-    if (currentPhotos.length === 0 && !currentAudioDataUrl && !nota) {
+    if (!tieneBorradorEnPantalla()) {
       alert("Agrega al menos una foto, un audio o una nota.");
-      return;
+      return false;
     }
 
-    saveStatus.textContent = "Guardando en el celular...";
+    saveStatus.textContent = chkStamp.checked && currentPhotos.length > 0
+      ? "Estampando fotos y guardando en el celular..."
+      : "Guardando en el celular...";
+
     const now = new Date();
     const fecha = hoyLocalISO();
     const hora = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}:${String(now.getSeconds()).padStart(2, "0")}`;
     const id = `reg_${fecha.replace(/-/g, "")}_${hora.replace(/:/g, "")}`;
     const gps = await getGPS();
 
+    let fotosFinales = [...currentPhotos];
+    if (chkStamp.checked && fotosFinales.length > 0) {
+      const estampadas = [];
+      for (const f of fotosFinales) {
+        estampadas.push(await estamparFoto(f, { proyecto, zona, fecha, hora, categoria: currentCategory, gps }));
+      }
+      fotosFinales = estampadas;
+    }
+
     await dbAdd({
-      id, fecha, hora, proyecto,
-      zona: zona || "General",
+      id, fecha, hora, proyecto, zona,
       categoria: currentCategory,
       nota, gps,
-      fotos: [...currentPhotos],
+      fotos: fotosFinales,
       audioDataUrl: currentAudioDataUrl,
       audioMime: currentAudioMime
     });
@@ -445,8 +672,11 @@
 
     saveStatus.textContent = `✅ Guardado offline (${hora})`;
     setTimeout(() => { saveStatus.textContent = ""; }, 3000);
-    renderQueue();
-  });
+    await renderQueue();
+    return true;
+  }
+
+  document.getElementById("btnSave").addEventListener("click", guardarRegistroActual);
 
   async function renderQueue() {
     const records = await dbGetAll();
@@ -479,7 +709,7 @@
     });
   }
 
-  async function sincronizarPendientes() {
+  async function sincronizarPendientes(onProgress) {
     const url = localStorage.getItem("gas_url");
     const token = localStorage.getItem("gas_token");
     if (!url || !token) {
@@ -500,7 +730,10 @@
 
     for (let i = 0; i < records.length; i++) {
       const r = records[i];
-      syncStatus.textContent = `Subiendo ${i + 1} de ${records.length}...`;
+      const msg = `Subiendo y redactando con IA (${i + 1} de ${records.length})...`;
+      syncStatus.textContent = msg;
+      if (onProgress) onProgress(msg);
+
       try {
         const res = await fetch(url, {
           method: "POST",
@@ -525,13 +758,13 @@
     }
 
     await renderQueue();
-    syncStatus.textContent = `✅ ${okCount} registro(s) subidos a Google Drive.`;
+    syncStatus.textContent = `✅ ${okCount} registro(s) subidos y procesados en Drive.`;
     return true;
   }
 
-  btnSync.addEventListener("click", sincronizarPendientes);
+  btnSync.addEventListener("click", () => sincronizarPendientes());
 
-  // --- Generar PDF directo desde el celular ---
+  // --- Generar PDF y abrir selector nativo de compartir ---
   function base64ToBlob(base64, mimeType) {
     const binary = atob(base64);
     const bytes = new Uint8Array(binary.length);
@@ -539,25 +772,79 @@
     return new Blob([bytes], { type: mimeType });
   }
 
+  async function abrirMenuCompartir() {
+    if (lastGeneratedPdfFile && navigator.share) {
+      try {
+        if (!navigator.canShare || navigator.canShare({ files: [lastGeneratedPdfFile] })) {
+          await navigator.share({ files: [lastGeneratedPdfFile] });
+          return;
+        }
+      } catch (e) {
+        if (e.name === "AbortError") return;
+      }
+    }
+
+    if (navigator.share && lastGeneratedPdfUrl) {
+      try {
+        await navigator.share({
+          title: lastGeneratedPdfFile ? lastGeneratedPdfFile.name : "Informe Diario PDF",
+          url: lastGeneratedPdfUrl
+        });
+        return;
+      } catch (e) {
+        if (e.name === "AbortError") return;
+      }
+    }
+
+    if (lastGeneratedPdfUrl) {
+      window.open(lastGeneratedPdfUrl, "_blank");
+    }
+  }
+
+  btnSharePdfModal.addEventListener("click", abrirMenuCompartir);
+  btnSharePdfInline.addEventListener("click", abrirMenuCompartir);
+  document.getElementById("btnCloseShareModal").addEventListener("click", () => {
+    shareModal.classList.remove("open");
+  });
+
   btnGenerarPdf.addEventListener("click", async () => {
-    const proyecto = elProyecto.value.trim();
+    const proyecto = getSelectedProject();
     const fecha = elFechaInforme.value;
     const url = localStorage.getItem("gas_url");
     const token = localStorage.getItem("gas_token");
 
-    if (!proyecto) { alert("Escribe el nombre del proyecto arriba."); return; }
+    if (!proyecto) {
+      alert("Selecciona o crea un proyecto arriba.");
+      newProjectBox.classList.remove("hidden");
+      return;
+    }
     if (!fecha) { alert("Selecciona la fecha del informe."); return; }
     if (!url || !token) { openConfig(); return; }
     if (!navigator.onLine) { alert("Necesitas internet para generar el PDF."); return; }
 
+    if (mediaRecorder && mediaRecorder.state === "recording") {
+      alert("Primero presiona 'Detener' en la grabación de audio.");
+      return;
+    }
+
     btnGenerarPdf.disabled = true;
     pdfResultBox.classList.add("hidden");
 
-    // 1. Subir primero cualquier registro offline pendiente
+    // 1. Auto-guardar si el usuario dejó fotos, audio o texto sin guardar en pantalla
+    if (tieneBorradorEnPantalla()) {
+      pdfStatus.textContent = "Guardando el registro en pantalla antes de generar el PDF...";
+      const guardado = await guardarRegistroActual();
+      if (!guardado) {
+        pdfStatus.textContent = "";
+        btnGenerarPdf.disabled = false;
+        return;
+      }
+    }
+
+    // 2. Sincronizar pendientes (aquí Gemini procesa cada audio de forma individual)
     const pendientes = await dbGetAll();
     if (pendientes.length > 0) {
-      pdfStatus.textContent = "Sincronizando registros pendientes primero...";
-      const ok = await sincronizarPendientes();
+      const ok = await sincronizarPendientes((msg) => { pdfStatus.textContent = msg; });
       if (!ok) {
         pdfStatus.textContent = "No se pudieron subir todos los pendientes.";
         btnGenerarPdf.disabled = false;
@@ -565,8 +852,8 @@
       }
     }
 
-    // 2. Pedir a Apps Script que transcriba con Gemini y arme el PDF
-    pdfStatus.textContent = "Transcribiendo audios con Gemini y armando PDF (puede tardar 20–60 seg)...";
+    // 3. Ensamblar el PDF (rápido, porque los registros ya vienen redactados)
+    pdfStatus.textContent = "Armando resumen ejecutivo y generando PDF...";
     try {
       const res = await fetch(url, {
         method: "POST",
@@ -583,40 +870,28 @@
       }
 
       lastGeneratedPdfUrl = result.pdfUrl;
-      btnOpenDrivePdf.href = result.pdfUrl;
-      pdfResultName.textContent = `✅ ${result.pdfName} (${result.totalRegistros} registro(s))`;
+      btnOpenDriveInline.href = result.pdfUrl;
+      btnOpenDriveModal.href = result.pdfUrl;
+
+      const resumenTexto = `${result.pdfName} · ${result.totalRegistros} registro(s) en Drive.`;
+      pdfResultName.textContent = `✅ ${resumenTexto}`;
+      modalPdfInfo.textContent = `${resumenTexto} Toca el botón verde para compartirlo por WhatsApp, Correo o guardarlo en Archivos.`;
 
       if (result.pdfBase64) {
         const blob = base64ToBlob(result.pdfBase64, "application/pdf");
         lastGeneratedPdfFile = new File([blob], result.pdfName, { type: "application/pdf" });
-        btnSharePdf.classList.remove("hidden");
       } else {
         lastGeneratedPdfFile = null;
-        btnSharePdf.classList.add("hidden");
       }
 
-      pdfStatus.textContent = "PDF guardado en tu Google Drive.";
+      pdfStatus.textContent = "PDF generado y respaldado en Drive.";
       pdfResultBox.classList.remove("hidden");
+      shareModal.classList.add("open");
     } catch (err) {
-      pdfStatus.textContent = "Se agotó el tiempo o falló la red. Revisa en Drive si el PDF ya se creó o reintenta.";
+      pdfStatus.textContent = "Fallo de conexión. Revisa en Drive si el PDF ya se creó o reintenta.";
     } finally {
       btnGenerarPdf.disabled = false;
     }
-  });
-
-  btnSharePdf.addEventListener("click", async () => {
-    if (!lastGeneratedPdfFile) return;
-    if (navigator.canShare && navigator.canShare({ files: [lastGeneratedPdfFile] })) {
-      try {
-        await navigator.share({
-          files: [lastGeneratedPdfFile],
-          title: lastGeneratedPdfFile.name
-        });
-        return;
-      } catch (e) {}
-    }
-    const blobUrl = URL.createObjectURL(lastGeneratedPdfFile);
-    window.open(blobUrl, "_blank");
   });
 
   // --- Modal de configuración ---
